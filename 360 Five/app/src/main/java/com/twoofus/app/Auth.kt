@@ -1,4 +1,9 @@
 
+@file:OptIn(
+    androidx.compose.ui.ExperimentalComposeUiApi::class,
+    androidx.compose.material3.ExperimentalMaterial3Api::class
+)
+
 package com.twoofus.app
 
 import android.app.Activity
@@ -334,11 +339,6 @@ private class SignUp(
     val profile: Map<String, Any>
 )
 
-/** Sign-up form with Compose UI experimental API opt-in. */
-@OptIn(
-    ExperimentalMaterial3Api::class,
-    ExperimentalComposeUiApi::class
-)
 @Composable
 private fun SignUpForm(
     busy: Boolean,
@@ -602,7 +602,6 @@ private fun SignUpForm(
 }
 
 /** A text field that the phone's password manager can fill in. */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Field(
     value: String,
