@@ -1,0 +1,88 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+
+    // true when the person asking and "owner" are both in the owner's pair
+    function partnerOf(owner, data) {
+      return signedIn() && 'pair' in data
+        && exists(/databases/$(database)/documents/pairs/$(data.pair))
+        && request.auth.uid in get(/databases/$(database)/documents/pairs/$(data.pair)).data.members
+        && owner in get(/databases/$(database)/documents/pairs/$(data.pair)).data.members;
+    }
+
+    match /pairs/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && request.resource.data.members == [request.auth.uid];
+      // exactly one partner can join, and only once
+      allow update: if signedIn()
+        && resource.data.members.size() == 1
+        && request.resource.data.members == [resource.data.members[0], request.auth.uid]
+        && request.auth.uid != resource.data.members[0];
+      // either of the two can set the anniversary date, and nothing else
+      allow update: if signedIn() && request.auth.uid in resource.data.members
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['anniversary']);
+      allow delete: if signedIn() && request.auth.uid in resource.data.members;
+
+      function member() {
+        return signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/pairs/$(code)).data.members;
+      }
+
+      // the call being set up, and the network details the two phones swap
+      match /calls/{call} {
+        allow read, write: if member();
+        match /ice/{candidate} {
+          allow read, write: if member();
+        }
+      }
+
+      // the song being listened to together
+      match /live/{doc} {
+        allow read, write: if member();
+      }
+
+      // pictures, videos, files and voice messages sent in the chat, cut into pieces
+      match /files/{file}/parts/{part} {
+        allow read, create: if member();
+      }
+
+      // messages, hearts, songs and call notes
+      match /items/{item} {
+        allow read: if member();
+        allow create: if member() && request.resource.data.from == request.auth.uid;
+        allow update: if member()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenBy']);
+      }
+
+      // Quick Ping photos; "delete" only hides one from the person who asked
+      match /photos/{photo} {
+        allow read: if member();
+        allow create: if member() && request.resource.data.from == request.auth.uid;
+        allow update: if member()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenBy', 'deletedBy']);
+      }
+    }
+
+    match /users/{id} {
+      allow read: if signedIn() && (request.auth.uid == id || partnerOf(id, resource.data));
+      allow write: if signedIn() && request.auth.uid == id;
+
+      // history is readable by the partner only while the owner is sharing
+      match /days/{day} {
+        allow read: if signedIn() && (request.auth.uid == id
+          || (partnerOf(id, get(/databases/$(database)/documents/users/$(id)).data)
+              && get(/databases/$(database)/documents/users/$(id)).data.sharing == true));
+        allow write: if signedIn() && request.auth.uid == id;
+      }
+
+      // the location path, readable on the same terms
+      match /trails/{day} {
+        allow read: if signedIn() && (request.auth.uid == id
+          || (partnerOf(id, get(/databases/$(database)/documents/users/$(id)).data)
+              && get(/databases/$(database)/documents/users/$(id)).data.sharing == true));
+        allow write: if signedIn() && request.auth.uid == id;
+      }
+    }
+  }
+}
