@@ -20,21 +20,36 @@ jobs:
         with:
           gradle-version: 8.9
 
-      - name: Find the v4.2 project
+      - name: Find the newest version
         run: |
-          found=$(find "360 Five v4.2" -type f -path "*/app/build.gradle.kts" | head -n 1)
-          if [ -z "$found" ]; then echo "No project found in '360 Five v4.2'"; exit 1; fi
-          dir=$(dirname "$(dirname "$found")")
-          echo "Building: $dir"
-          test -f "$dir/app/google-services.json" || { echo "google-services.json is missing in $dir/app"; exit 1; }
-          echo "DIR=$dir" >> "$GITHUB_ENV"
+          mkdir -p unzipped
+          for z in ./*.zip; do
+            if [ -f "$z" ]; then unzip -q -o "$z" -d "unzipped/$(basename "$z" .zip)"; fi
+          done
+          newest=$(find . -type f -path "*/app/build.gradle.kts" | while read -r f; do
+            printf '%s\t%s\n' "$(grep -oP 'versionName = "\K[^"]+' "$f")" "$f"
+          done | sort -V | tail -n 1)
+          if [ -z "$newest" ]; then echo "No project found"; exit 1; fi
+          V=$(printf '%s' "$newest" | cut -f1)
+          DIR=$(dirname "$(dirname "$(printf '%s' "$newest" | cut -f2)")")
+          if [ ! -f "$DIR/app/google-services.json" ]; then
+            json=$(find . -type f -name google-services.json | head -n 1)
+            if [ -z "$json" ]; then echo "google-services.json is missing"; exit 1; fi
+            cp "$json" "$DIR/app/google-services.json"
+          fi
+          echo "Building version $V from $DIR"
+          echo "V=$V" >> "$GITHUB_ENV"
+          echo "DIR=$DIR" >> "$GITHUB_ENV"
 
       - name: Build Android APK
         working-directory: ${{ env.DIR }}
         run: gradle assembleDebug
 
+      - name: Name the APK
+        run: cp "$DIR/app/build/outputs/apk/debug/app-debug.apk" "360FIVE-v$V.apk"
+
       - uses: actions/upload-artifact@v6
         with:
-          name: 360FIVE-v4.2-APK
-          path: ${{ env.DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          name: 360FIVE-v${{ env.V }}-APK
+          path: 360FIVE-v${{ env.V }}.apk
           if-no-files-found: error
