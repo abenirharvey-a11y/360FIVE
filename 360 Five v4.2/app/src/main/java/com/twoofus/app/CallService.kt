@@ -48,6 +48,7 @@ object Call {
     var speaker by mutableStateOf(false)
     var video by mutableStateOf(false)
     var cameraOn by mutableStateOf(true)
+    var theirCamera by mutableStateOf(true)
     var frontCamera by mutableStateOf(true)
     var egl by mutableStateOf<EglBase?>(null)
     var mine by mutableStateOf<VideoTrack?>(null)
@@ -99,6 +100,8 @@ class CallService : Service() {
             "camera" -> {
                 Call.cameraOn = !Call.cameraOn
                 Call.mine?.setEnabled(Call.cameraOn)
+                // tell the other phone, so it can say the camera is off instead of showing black
+                if (pair != null) callDoc().update("camera_$me", Call.cameraOn)
             }
             "flip" -> capturer?.switchCamera(object : CameraVideoCapturer.CameraSwitchHandler {
                 override fun onCameraSwitchDone(front: Boolean) { handler.post { Call.frontCamera = front } }
@@ -191,7 +194,7 @@ class CallService : Service() {
         link.createOffer(sdp { offer ->
             link.setLocalDescription(sdp {}, offer)
             callDoc().set(mapOf("id" to id, "from" to me, "state" to "ringing",
-                "offer" to offer.description, "video" to Call.video, "at" to System.currentTimeMillis()))
+                "offer" to offer.description, "video" to Call.video, "camera_$me" to Call.cameraOn, "at" to System.currentTimeMillis()))
                 .addOnSuccessListener { if (connection != null) watchCall() }
                 .addOnFailureListener { fail("Couldn't call. Publish the new Firestore rules.") }
         }, MediaConstraints())
@@ -225,6 +228,8 @@ class CallService : Service() {
                 if (!s.metadata.hasPendingWrites()) finish(false)
                 return@addSnapshotListener
             }
+            Call.theirCamera = s.data?.entries
+                ?.firstOrNull { it.key.startsWith("camera_") && it.key != "camera_$me" }?.value as? Boolean ?: true
             val answer = s.getString("answer")
             if (caller && answer != null && !remoteSet) {
                 remoteSet = true
@@ -383,6 +388,7 @@ class CallService : Service() {
         Call.muted = false
         Call.video = false
         Call.cameraOn = true
+        Call.theirCamera = true
         Call.frontCamera = true
     }
 
