@@ -34,6 +34,4 @@ jobs:
             done | sort -V | tail -n 1
           }
           newest=$(list any)
-          if [ -z "$newest" ]; then echo "No project found"; exit 1; fi
-          V=$(printf '%s' "$newest" | cut -f1)
-          DIR=$(printf '%s' "$newest" | cut -f2)
+          if [ -z
