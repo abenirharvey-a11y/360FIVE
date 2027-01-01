@@ -20,7 +20,7 @@ jobs:
         with:
           gradle-version: 8.9
 
-            - name: Find the newest version
+      - name: Find the newest version
         run: |
           mkdir -p unzipped
           for z in ./*.zip; do
@@ -37,34 +37,3 @@ jobs:
           if [ -z "$newest" ]; then echo "No project found"; exit 1; fi
           V=$(printf '%s' "$newest" | cut -f1)
           DIR=$(printf '%s' "$newest" | cut -f2)
-          if ! ls "$DIR"/settings.gradle* >/dev/null 2>&1; then
-            base=$(list full | cut -f2)
-            if [ -z "$base" ]; then echo "No full project in the repo. Upload your last full one."; exit 1; fi
-            echo "Using $base as the base for $DIR"
-            mkdir merged
-            cp -r "$base/." merged/
-            cp -r "$DIR/app/." merged/app/
-            DIR=merged
-          fi
-          if [ ! -f "$DIR/app/google-services.json" ]; then
-            json=$(find . -type f -name google-services.json | head -n 1)
-            if [ -z "$json" ]; then echo "google-services.json is missing"; exit 1; fi
-            cp "$json" "$DIR/app/google-services.json"
-          fi
-          if [ ! -f "$DIR/app/debug.keystore" ]; then echo "debug.keystore is missing"; exit 1; fi
-          echo "Building version $V from $DIR"
-          echo "V=$V" >> "$GITHUB_ENV"
-          echo "DIR=$DIR" >> "$GITHUB_ENV"
-
-      - name: Build Android APK
-        working-directory: ${{ env.DIR }}
-        run: gradle assembleDebug
-
-      - name: Name the APK
-        run: cp "$DIR/app/build/outputs/apk/debug/app-debug.apk" "360FIVE-v$V.apk"
-
-      - uses: actions/upload-artifact@v6
-        with:
-          name: 360FIVE-v${{ env.V }}-APK
-          path: 360FIVE-v${{ env.V }}.apk
-          if-no-files-found: error
